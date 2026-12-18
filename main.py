@@ -1,9 +1,9 @@
 import os
+import re
 import tempfile
 import time
 import webbrowser
 
-import pygame
 import requests
 import speech_recognition as sr
 from dotenv import load_dotenv
@@ -63,6 +63,8 @@ def speak(text: str) -> None:
             audio_path = audio_file.name
 
         try:
+            import pygame  # optional: nur auf dem Desktop installiert
+
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
             pygame.mixer.music.load(audio_path)
@@ -79,7 +81,10 @@ def speak(text: str) -> None:
     except requests.RequestException as exc:
         print(f"ElevenLabs API error: {exc}")
         speak_fallback(text)
-    except pygame.error as exc:
+    except ImportError:
+        print("pygame is not installed. Using local system voice.")
+        speak_fallback(text)
+    except Exception as exc:
         print(f"Audio playback error: {exc}")
         speak_fallback(text)
 
@@ -132,11 +137,12 @@ def process_command(command: str) -> None:
         webbrowser.open("https://facebook.com")
     elif "open youtube" in text:
         webbrowser.open("https://youtube.com")
-    elif "open x" in text:
+    elif re.search(r"\bopen x\b", text):
         webbrowser.open("https://x.com")
     elif text.startswith("play "):
         song = text.removeprefix("play ").strip()
-        link = musicLibrary.music.get(song)
+        library = {name.lower(): url for name, url in musicLibrary.music.items()}
+        link = library.get(song)
         if link:
             webbrowser.open(link)
         else:
@@ -147,6 +153,18 @@ def process_command(command: str) -> None:
 
 def main() -> None:
     recognizer = sr.Recognizer()
+
+    try:
+        with sr.Microphone():
+            pass
+    except (AttributeError, OSError) as exc:
+        print(
+            "No microphone available or PyAudio is not installed "
+            f"({exc}).\nInstall the desktop requirements: "
+            "pip install -r requirements-desktop.txt"
+        )
+        return
+
     speak("Initializing JARVIS. Say Jarvis when you need me.")
 
     while True:

@@ -1,0 +1,4 @@
+# Komplette Installation fuer den lokalen Desktop (Windows/macOS/Linux mit Mikrofon)
+-r requirements.txt
+PyAudio>=0.2.14
+pygame-ce>=2.5.0

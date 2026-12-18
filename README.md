@@ -41,7 +41,7 @@ Install Python 3.10 or newer, then open a terminal in the project folder:
 ```powershell
 py -m venv .venv
 .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-desktop.txt
 ```
 
 Create a file named `.env` in the same folder as `main.py`:
@@ -67,6 +67,7 @@ Upload the contents of this folder to your repository. Do not upload `.env` or y
 
 - If ElevenLabs is not configured or its service is unavailable, JARVIS tries the computer's local text-to-speech voice.
 - A microphone and internet connection are required.
+- `requirements.txt` contains only packages that install everywhere (e.g. on CI/build servers). `requirements-desktop.txt` adds `PyAudio` and `pygame-ce` (module name stays `pygame`), which need audio/SDL libraries and are meant for your own computer.
 - `pyaudio` can require additional setup on some Windows installations.
 - The current wake word is **Jarvis**.
 - The current Groq model is set in `GROQ_MODEL` near the top of `main.py`.
