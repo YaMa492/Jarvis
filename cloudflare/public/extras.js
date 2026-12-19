@@ -31,7 +31,7 @@ const button=(parent,text,fn)=>{const b=document.createElement('button');b.type=
 /* ---------- Sprache (Edge-optimiert, ohne Echo + Live-Wetter) ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let listening = false, speaking = false, awake = 0, rec = null, liveTimer = null, lastBotText = '';
-const CONVERSATION_WINDOW = 25000; // 25 Sekunden ohne "Hey Jarvis" weiterreden
+const CONVERSATION_WINDOW = 25000;
 const DEFAULT_CITY = 'Unterlunkhofen';
 
 function stopRec(){
@@ -46,7 +46,7 @@ function startRec(){
   if(s === 'denkt' || s === 'spricht') return;
 
   rec = new SR();
-  rec.lang = 'de-DE'; // In Edge stabiler und genauer als de-CH
+  rec.lang = 'de-DE';
   rec.continuous = true;
   rec.interimResults = false;
 
@@ -95,7 +95,6 @@ function keepAlive(ms = CONVERSATION_WINDOW){
   }, ms + 100);
 }
 
-// Überwacht Statuswechsel (auch bei ElevenLabs / VOICE_URL)
 new MutationObserver(() => {
   const s = document.body.dataset.state;
   if(s === 'denkt' || s === 'spricht'){
@@ -105,7 +104,7 @@ new MutationObserver(() => {
     speaking = false;
     if(listening){
       keepAlive();
-      setTimeout(startRec, 700); // 700ms Puffer gegen Edge-Lautsprecher-Echo
+      setTimeout(startRec, 700);
     }
   }
 }).observe(document.body, {attributes: true, attributeFilter: ['data-state']});
@@ -137,7 +136,6 @@ new MutationObserver(m => m.forEach(r => r.addedNodes.forEach(n => {
 }))).observe($('log'), {childList: true});
 $('stop').addEventListener('click', () => { speechSynthesis.cancel(); speaking = false; setTimeout(startRec, 300); });
 
-/* ---------- Live-Wetter über Open-Meteo ---------- */
 /* ---------- Live-Wetter über Open-Meteo ---------- */
 async function getWeather(city){
   let ort = (city || '').replace(/[?.!,]/g, '').replace(/\b(heute|morgen|übermorgen|aktuell|gerade|bitte|denn|jetzt)\b/gi, '').trim();
@@ -176,101 +174,27 @@ async function getWeather(city){
   }
 }
 
+function command(t){
+  const s = t.toLowerCase(), reply = x => { add('mute', x); say(x); };
+  if(lastBotText && s.length > 10 && lastBotText.includes(s)){ setTimeout(startRec, 300); return; }
 
-
-/* ---------- Gesten ---------- */
-const ACTIONS={stop:['STOPP',()=>$('stop').click()],voice:['Sprache an/aus',()=>toggleVoice()],camera:['Kamera an/aus',()=>$('camBtn').click()],
-  projects:['Projekte öffnen',()=>$('pDlg').showModal()],close:['Fenster schliessen',()=>document.querySelector('dialog[open]')?.close()],
-  up:['Verlauf hoch',()=>$('log').scrollBy(0,-100)],down:['Verlauf runter',()=>$('log').scrollBy(0,100)],hello:['Begrüssung',()=>say('Guten Tag, Sir.')]};
-let gestures=load('jarvisGestures',{}),recording=null,held='',since=0,fired=false,pinched=false,tracking=false,model=null,px=0,py=0,last=-1;
-Object.entries(ACTIONS).forEach(([k,v])=>$('gAct').add(new Option(v[0],k)));
-function listGestures(){
-  $('gList').replaceChildren(...Object.keys(gestures).map(k=>{const li=document.createElement('li');li.textContent=(ACTIONS[k]?.[0]??k)+' ';
-    button(li,'Löschen',()=>{delete gestures[k];save('jarvisGestures',gestures);listGestures()});return li}));
-}
-listGestures();
-/* Handform unabhängig von Position und Abstand zur Kamera */
-function shape(p){const size=Math.hypot(p[9].x-p[0].x,p[9].y-p[0].y)||1;return p.flatMap(q=>[(q.x-p[0].x)/size,(q.y-p[0].y)/size])}
-function distance(a,b){let s=0;for(let i=0;i<a.length;i+=2)s+=Math.hypot(a[i]-b[i],a[i+1]-b[i+1]);return s/(a.length/2)}
-function match(v){
-  let best='',d=+$('gTol').value;
-  for(const k in gestures)for(const sample of gestures[k]){const x=distance(v,sample);if(x<d){d=x;best=k}}
-  return best;
-}
-$('gRec').onclick=async()=>{
-  if(!tracking)await toggleHands();
-  if(!tracking)return;
-  $('gInfo').textContent='Bereit machen …';
-  setTimeout(()=>{recording={act:$('gAct').value,samples:[],end:Date.now()+2000};$('gInfo').textContent='Aufnahme läuft, Geste halten.'},1500);
-};
-
-async function toggleHands(){
-  if(tracking){tracking=false;handBtn.setAttribute('aria-pressed',false);$('cursor').style.display='none';$('hands').width=0;return}
-  handBtn.disabled=true;
-  try{
-    if(!camStream)await $('camBtn').onclick();
-    if(!camStream)throw new Error('keine Kamera');
-    if(!model){
-      const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-      const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
-      model=await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(base+'/wasm'),{
-        baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},
-        runningMode:'VIDEO',numHands:2});
-    }
-    tracking=true;handBtn.setAttribute('aria-pressed',true);frame();
-  }catch(e){add('mute','Handtracking konnte nicht starten: '+e.message)}
-  handBtn.disabled=false;
-}
-function frame(){
-  if(!tracking)return;
-  const v=$('cam'),c=$('hands'),g=c.getContext('2d');
-  if(camStream&&v.readyState>1&&v.currentTime!==last){
-    last=v.currentTime;
-    const all=model.detectForVideo(v,performance.now()).landmarks,p=all[0];
-    c.width=innerWidth;c.height=innerHeight;
-    /* Bildausschnitt wie object-fit:cover, gespiegelt */
-    const k=Math.max(c.width/v.videoWidth,c.height/v.videoHeight),w=v.videoWidth*k,h=v.videoHeight*k;
-    const X=q=>c.width-((c.width-w)/2+q.x*w),Y=q=>(c.height-h)/2+q.y*h;
-    if(p){
-      g.fillStyle=g.shadowColor='#6fd8ff';g.shadowBlur=12;
-      p.forEach(q=>{g.beginPath();g.arc(X(q),Y(q),4,0,7);g.fill()});
-      if(all.length>1&&window.twoHands){held='';window.twoHands(all)}else{window.endTwo?.();handle(p)}
-    }else{held='';pinched=false;$('cursor').style.display='none'}
+  let m;
+  if(/^(?:danke|tschüss|fertig|schlafmodus|ruhe)\b/i.test(s)){
+    awake = 0; clearTimeout(liveTimer); voiceBtn.textContent = 'Sage «Hey Jarvis»';
+    reply('Sehr wohl, Sir.'); return;
   }
-  if(recording&&Date.now()>recording.end){
-    if(recording.samples.length>5){gestures[recording.act]=recording.samples.filter((_,i)=>i%3===0);save('jarvisGestures',gestures);listGestures();$('gInfo').textContent='Gespeichert.'}
-    else $('gInfo').textContent='Keine Hand erkannt. Nochmals versuchen.';
-    recording=null;
+  keepAlive();
+  if(/stopp|stop\b/.test(s)) $('stop').click();
+  else if(m = t.match(/wetter(?:\s+(?:in|für|von))?\s*([a-zäöüß\s-]+)?/i)) getWeather(m[1]);
+  else if(/wie spät|uhrzeit/.test(s)){
+    const zeit = new Date().toLocaleTimeString('de-CH', {hour:'2-digit', minute:'2-digit'});
+    add('assistant', `Es ist ${zeit} Uhr, Sir.`);
   }
-  requestAnimationFrame(frame);
-}
-function handle(p){
-  const s=shape(p);
-  if(recording){recording.samples.push(s);return}
-  const found=match(s);
-  if(found!==held){held=found;since=Date.now();fired=false}
-  else if(found&&!fired&&Date.now()-since>800){fired=true;if(ACTIONS[found]){add('mute','Geste: '+ACTIONS[found][0]);ACTIONS[found][1]()}}
-  if(!$('gPoint').checked||found){$('cursor').style.display='none';return}
-  /* geglätteter Zeiger, Rand etwas vergrössert */
-  const tx=((1-p[8].x)-.15)/.7*innerWidth,ty=(p[8].y-.15)/.7*innerHeight;
-  const d=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y)/(Math.hypot(p[9].x-p[0].x,p[9].y-p[0].y)||1);
-  if(!pinched&&d>.35){px+=(tx-px)*.3;py+=(ty-py)*.3}
-  Object.assign($('cursor').style,{display:'block',left:px+'px',top:py+'px',background:pinched?'var(--c)':'transparent'});
-  if(!pinched&&d<.25){pinched=true;document.elementFromPoint(px,py)?.closest('button,input,label')?.click()}
-  else if(d>.4)pinched=false;
-}
+  else if(/welches datum|welcher tag/.test(s)){
+    const datum = new Date().toLocaleDateString('de-CH', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+    add('assistant', `Heute ist ${datum}, Sir.`);
+  }
+  else if(/handtracking|hand tracking/.test(s)){ const off = /aus|deaktiv/.test(s); if(off === tracking) toggleHands(); reply('Handtracking ' + (off ? 'aus' : 'an') + ', Sir.'); }
+  else if(/kamera/.test(s)){ if(/aus/.test(s) === !!camStream) $('camBtn').click(); reply('Verstanden, Sir.'); }
+  else if(m = t.match(/neue aufgabe (.+)/i)){ $('task').value = m[1]; $('taskForm').requestSubmit(); reply('Notiert, Sir.'); }
 
-/* ---------- Projekte ---------- */
-let projects=load('jarvisProjects',[]);
-function listProjects(){
-  $('pList').replaceChildren(...projects.map((n,i)=>{const li=document.createElement('li');li.textContent=n+' ';
-    button(li,'Löschen',()=>{if(li.dataset.sure){projects.splice(i,1);save('jarvisProjects',projects);listProjects()}else{li.dataset.sure=1;li.lastChild.textContent='Wirklich löschen?'}});return li}));
-}
-listProjects();
-$('pForm').onsubmit=e=>{e.preventDefault();projects.push($('pName').value.trim());save('jarvisProjects',projects);$('pName').value='';listProjects()};
-
-/* ---------- Leiste ---------- */
-const bar=document.querySelector('footer');
-const voiceBtn=button(bar,'Sprache aus',toggleVoice),handBtn=button(bar,'Handtracking',toggleHands);
-button(bar,'Gesten',()=>$('gDlg').showModal());button(bar,'Stimme',()=>$('vDlg').showModal());
-document.querySelector('[data-v="Projects"]').onclick=()=>$('pDlg').showModal();
