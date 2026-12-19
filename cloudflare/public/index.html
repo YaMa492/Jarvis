@@ -72,10 +72,10 @@ footer{justify-content:center;flex-wrap:wrap;gap:28px}footer button{border-botto
 <script>
 /* ===== Cloudflare-Worker eintragen. Schlüssel gehören in den Worker, nie hierhin. ===== */
 const CONFIG={
-  // Zeigt von sich aus auf agent.py (läuft Groq und ElevenLabs direkt, siehe README).
-  // Eigene Cloudflare-Adresse? Hier eintragen, z. B. 'https://dein-worker.workers.dev/chat'.
-  CHAT_URL:'/chat',   // POST {messages} → {answer, model}
-  VOICE_URL:'/voice'  // POST {text} → Audiodatei
+  CHAT_URL:'/chat',   // Falls du eine eigene workers.dev-Adresse hast, hier eintragen (z. B. 'https://workers.dev')
+  VOICE_URL:''        // Leer lassen = kostenlose, direkte Edge-Sprachausgabe ohne Serverfehler
+};
+
 };
 const $=id=>document.getElementById(id);
 const history=[];let level=0,request=null,audio=null,micStream=null,audioCtx=null,camStream=null;
