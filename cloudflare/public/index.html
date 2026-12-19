@@ -145,7 +145,6 @@ $('camBtn').onclick=async()=>{
   }catch{add('mute','Kein Zugriff auf die Kamera.')}
   b.disabled=false;
 };
-/* Mikrofonpegel (nur Anzeige, keine Aufnahme) */
 const pen=$('wave').getContext('2d');
 function draw(an){
   pen.clearRect(0,0,220,48);
@@ -202,3 +201,4 @@ $('voiceCon').textContent=CONFIG.VOICE_URL?'eingetragen':'nicht verbunden';
 <script src="3d.js"></script>
 </body>
 </html>
+
