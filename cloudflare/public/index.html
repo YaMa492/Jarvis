@@ -71,8 +71,8 @@ footer{justify-content:center;flex-wrap:wrap;gap:28px}footer button{border-botto
 </div>
 <script>
  const CONFIG={
-  CHAT_URL:'/chat',   // Falls du eine eigene workers.dev-Adresse hast, hier eintragen (z. B. 'https://workers.dev')
-  VOICE_URL:'/''      // Leer lassen = kostenlose, direkte Edge-Sprachausgabe ohne Serverfehler
+  CHAT_URL:'/chat',
+  VOICE_URL:''
 };
 const $=id=>document.getElementById(id);
 const history=[];let level=0,request=null,audio=null,micStream=null,audioCtx=null,camStream=null;
