@@ -103,10 +103,12 @@ async function voice(request, env) {
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, {headers: cors(env)});
-    if (request.method !== 'POST') return json({error: 'Nur POST wird unterstützt.'}, 405, env);
     const {pathname} = new URL(request.url);
-    if (pathname === '/chat') return chat(request, env);
-    if (pathname === '/voice') return voice(request, env);
-    return json({error: 'Unbekannter Pfad. Verwende /chat oder /voice.'}, 404, env);
+    if (pathname === '/chat' || pathname === '/voice') {
+      if (request.method !== 'POST') return json({error: 'Nur POST wird für API-Endpunkte unterstützt.'}, 405, env);
+      if (pathname === '/chat') return chat(request, env);
+      return voice(request, env);
+    }
+    return env.ASSETS.fetch(request);
   },
 };

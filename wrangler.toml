@@ -15,5 +15,6 @@ ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 
 [assets]
 directory = "cloudflare/public"
+binding = "ASSETS"
 not_found_handling = "none"
-run_worker_first = ["/chat", "/voice"]
+run_worker_first = true
