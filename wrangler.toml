@@ -7,7 +7,7 @@ compatibility_date = "2026-12-01"
 # Adresse hat (z. B. http://localhost:8000), hier eintragen und neu deployen.
 ALLOWED_ORIGIN = "*"
 # Andere ElevenLabs-Stimme? ID von elevenlabs.io/app/voice-library hier eintragen.
-ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
+ELEVENLABS_VOICE_ID = "HXtOz9h439lY4tM6GVZH"
 
 # Geheim, daher NICHT hier eintragen, sondern per Befehl:
 #   wrangler secret put GROQ_API_KEY
