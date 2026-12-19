@@ -9,7 +9,7 @@
  *   wrangler secret put ELEVENLABS_API_KEY
  *   wrangler deploy
  *
- * Ergebnis-Adressen für jarvis.html:
+ * Ergebnis-Adressen für public/index.html:
  *   CHAT_URL  = https://DEIN-WORKER.workers.dev/chat
  *   VOICE_URL = https://DEIN-WORKER.workers.dev/voice
  */

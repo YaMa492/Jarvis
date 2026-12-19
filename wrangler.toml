@@ -12,3 +12,8 @@ ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
 # Geheim, daher NICHT hier eintragen, sondern per Befehl:
 #   wrangler secret put GROQ_API_KEY
 #   wrangler secret put ELEVENLABS_API_KEY
+
+[assets]
+directory = "cloudflare/public"
+not_found_handling = "none"
+run_worker_first = ["/chat", "/voice"]

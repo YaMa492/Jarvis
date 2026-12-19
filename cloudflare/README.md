@@ -14,7 +14,7 @@ Die Schlüssel liegen nur hier als Secrets, nie im Browser.
        wrangler deploy
 
 3. Wrangler zeigt am Ende eine Adresse wie `https://jarvis-worker.DEINNAME.workers.dev`.
-   In `index.html` oben im Skript einträgt:
+   In `public/index.html` (bei Deploy aus dem Repository-Root: `cloudflare/public/index.html`) oben im Skript einträgt:
 
        CHAT_URL:  'https://jarvis-worker.DEINNAME.workers.dev/chat',
        VOICE_URL: 'https://jarvis-worker.DEINNAME.workers.dev/voice'
