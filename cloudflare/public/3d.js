@@ -177,3 +177,75 @@ handle = function (p) {
   }
   Object.assign($('cursor').style, {display:'block', left:clientX+'px', top:clientY+'px', background: grabbed ? 'var(--c)' : 'transparent'});
 };
+
+/* ===== Live-Gespräch ohne Echo + Wetter (Unterlunkhofen) ===== */
+(function(){
+  let timer = null, lastBot = '';
+  const keep = () => {
+    if(!listening) return;
+    awake = Date.now() + 25000;
+    voiceBtn.textContent = 'Live-Gespräch aktiv';
+    clearTimeout(timer);
+    timer = setTimeout(() => { if(listening && Date.now() >= awake) voiceBtn.textContent = 'Sage «Hey Jarvis»'; }, 25100);
+  };
+
+  new MutationObserver(() => {
+    const s = document.body.dataset.state;
+    if(s === 'denkt' || s === 'spricht'){
+      speaking = (s === 'spricht');
+      try{ rec?.abort(); }catch{}
+    } else if(s === 'bereit'){
+      speaking = false;
+      if(listening){
+        keep();
+        setTimeout(() => { try{ if(listening && !speaking) rec?.start(); }catch{} }, 700);
+      }
+    }
+  }).observe(document.body, {attributes: true, attributeFilter: ['data-state']});
+
+  new MutationObserver(m => m.forEach(r => r.addedNodes.forEach(n => {
+    if(n.className === 'assistant') lastBot = n.textContent.toLowerCase();
+  }))).observe($('log'), {childList: true});
+
+  const oldCmd = command;
+  command = async function(t){
+    const s = t.toLowerCase();
+    if(lastBot && s.length > 10 && lastBot.includes(s)) return;
+    if(/^(?:danke|tschüss|fertig|ruhe)\b/i.test(s)){
+      awake = 0; voiceBtn.textContent = 'Sage «Hey Jarvis»';
+      add('mute', 'Sehr wohl, Sir.'); say('Sehr wohl, Sir.'); return;
+    }
+    keep();
+    const m = t.match(/wetter(?:\s+(?:in|für|von))?\s*([a-zäöüß\s-]+)?/i);
+    if(m){
+      let ort = (m.at(1) || '').replace(/[?.!,]/g, '').replace(/\b(heute|morgen|aktuell|gerade|bitte|denn|jetzt)\b/gi, '').trim() || 'Unterlunkhofen';
+      add('user', 'Wetter: ' + ort); setState('denkt');
+      try{
+        const geo = 'https://' + ['geocoding-api', 'open-meteo', 'com'].join('.') + '/v1/search?name=' + encodeURIComponent(ort) + '&count=1&language=de';
+        const g = await (await fetch(geo)).json();
+        const loc = g.results.at(0);
+        const api = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast?latitude=' + loc.latitude + '&longitude=' + loc.longitude + '&current=temperature_2m,apparent_temperature&daily=temperature_2m_max,temperature_2m_min&timezone=auto';
+        const w = await (await fetch(api)).json();
+        const ans = `In ${loc.name} sind es aktuell ${Math.round(w.current.temperature_2m)} Grad, gefühlt ${Math.round(w.current.apparent_temperature)} Grad. Heute zwischen ${Math.round(w.daily.temperature_2m_min.at(0))} und ${Math.round(w.daily.temperature_2m_max.at(0))} Grad, Sir.`;
+        add('assistant', ans);
+        if(CONFIG.VOICE_URL){
+          const b = await (await post(CONFIG.VOICE_URL, {text: ans})).blob();
+          audio = new Audio(URL.createObjectURL(b)); audio.onended = () => setState('bereit'); setState('spricht'); await audio.play();
+        } else {
+          setState('bereit');
+        }
+      }catch{
+        add('mute', 'Wetter konnte nicht geladen werden.'); setState('bereit');
+      }
+      return;
+    }
+    oldCmd(t);
+  };
+
+  const oldToggle = toggleVoice;
+  toggleVoice = function(){
+    oldToggle();
+    if(listening && rec){ rec.lang = 'de-DE'; keep(); }
+  };
+})();
+
