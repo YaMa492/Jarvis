@@ -147,17 +147,17 @@ async function getWeather(city){
     const geoUrl = 'https://' + ['geocoding-api', 'open-meteo', 'com'].join('.') + '/v1/search?name=' + encodeURIComponent(ort) + '&count=1&language=de';
     const geoRes = await fetch(geoUrl);
     const g = await geoRes.json();
-    if(!g.results?.length) throw new Error(`Ich konnte den Ort ${ort} nicht finden, Sir.`);
-    const {latitude, longitude, name} = g.results[0];
+    if(!g.results || !g.results.length) throw new Error(`Ich konnte den Ort ${ort} nicht finden, Sir.`);
+    const loc = g.results[0];
 
-    const weatherUrl = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast?latitude=' + latitude + '&longitude=' + longitude + '&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto';
+    const weatherUrl = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast?latitude=' + loc.latitude + '&longitude=' + loc.longitude + '&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto';
     const wRes = await fetch(weatherUrl);
     const w = await wRes.json();
     const c = w.current, d = w.daily;
     const codes = {0:'klarer Himmel',1:'überwiegend klar',2:'teilweise bewölkt',3:'bedeckt',45:'Nebel',48:'Reifnebel',51:'leichter Nieselregen',61:'leichter Regen',63:'mässiger Regen',65:'starker Regen',71:'leichter Schneefall',73:'Schneefall',80:'Regenschauer',95:'Gewitter'};
     const desc = codes[c.weather_code] || 'wechselhaft';
 
-    const answer = `In ${name} sind es aktuell ${Math.round(c.temperature_2m)} Grad (${desc}), gefühlt ${Math.round(c.apparent_temperature)} Grad. Heute liegen die Werte zwischen ${Math.round(d.temperature_2m_min[0])} und ${Math.round(d.temperature_2m_max[0])} Grad, Sir.`;
+    const answer = `In ${loc.name} sind es aktuell ${Math.round(c.temperature_2m)} Grad (${desc}), gefühlt ${Math.round(c.apparent_temperature)} Grad. Heute liegen die Werte zwischen ${Math.round(d.temperature_2m_min[0])} und ${Math.round(d.temperature_2m_max[0])} Grad, Sir.`;
     add('assistant', answer);
     if(CONFIG.VOICE_URL){
       const blob = await (await post(CONFIG.VOICE_URL, {text: answer})).blob();
