@@ -178,9 +178,11 @@ handle = function (p) {
   Object.assign($('cursor').style, {display:'block', left:clientX+'px', top:clientY+'px', background: grabbed ? 'var(--c)' : 'transparent'});
 };
 
+
 /* ===== Live-Gespräch ohne Echo + Wetter (Unterlunkhofen) ===== */
 (function(){
-  let timer = null, lastBot = '';
+  let timer = null, lastBot = '', isBlocked = false;
+
   const keep = () => {
     if(!listening) return;
     awake = Date.now() + 25000;
@@ -189,16 +191,30 @@ handle = function (p) {
     timer = setTimeout(() => { if(listening && Date.now() >= awake) voiceBtn.textContent = 'Sage «Hey Jarvis»'; }, 25100);
   };
 
+  const hardStop = () => {
+    isBlocked = true;
+    speaking = true;
+    try{ rec?.abort(); }catch{}
+  };
+
+  const safeStart = () => {
+    if(!listening || isBlocked || document.body.dataset.state !== 'bereit') return;
+    setTimeout(() => {
+      if(!listening || isBlocked || document.body.dataset.state !== 'bereit') return;
+      try{ rec?.start(); }catch{}
+    }, 850); // 850ms warten, damit kein Lautsprecher-Echo aufgenommen wird
+  };
+
   new MutationObserver(() => {
     const s = document.body.dataset.state;
     if(s === 'denkt' || s === 'spricht'){
-      speaking = (s === 'spricht');
-      try{ rec?.abort(); }catch{}
+      hardStop();
     } else if(s === 'bereit'){
+      isBlocked = false;
       speaking = false;
       if(listening){
         keep();
-        setTimeout(() => { try{ if(listening && !speaking) rec?.start(); }catch{} }, 700);
+        safeStart();
       }
     }
   }).observe(document.body, {attributes: true, attributeFilter: ['data-state']});
@@ -210,7 +226,10 @@ handle = function (p) {
   const oldCmd = command;
   command = async function(t){
     const s = t.toLowerCase();
-    if(lastBot && s.length > 10 && lastBot.includes(s)) return;
+    // Echo-Filter: Wenn der erkannte Text aus JARVIS' eigener Antwort stammt -> ignorieren
+    if(isBlocked || document.body.dataset.state !== 'bereit') return;
+    if(lastBot && s.length > 6 && lastBot.includes(s)){ safeStart(); return; }
+
     if(/^(?:danke|tschüss|fertig|ruhe)\b/i.test(s)){
       awake = 0; voiceBtn.textContent = 'Sage «Hey Jarvis»';
       add('mute', 'Sehr wohl, Sir.'); say('Sehr wohl, Sir.'); return;
@@ -245,7 +264,11 @@ handle = function (p) {
   const oldToggle = toggleVoice;
   toggleVoice = function(){
     oldToggle();
-    if(listening && rec){ rec.lang = 'de-DE'; keep(); }
+    if(listening && rec){
+      rec.lang = 'de-DE';
+      // Überschreibt das alte 300ms-Auto-Restart aus extras.js, das während ElevenLabs wieder gestartet hat
+      rec.onend = () => { if(listening && !isBlocked) safeStart(); };
+      keep();
+    }
   };
 })();
-
