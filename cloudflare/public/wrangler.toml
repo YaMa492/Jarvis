@@ -1,0 +1,13 @@
+name = "jarvis"
+main = "../worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+ELEVENLABS_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+not_found_handling = "none"
+run_worker_first = true
