@@ -198,3 +198,4 @@ function command(t){
   else if(/kamera/.test(s)){ if(/aus/.test(s) === !!camStream) $('camBtn').click(); reply('Verstanden, Sir.'); }
   else if(m = t.match(/neue aufgabe (.+)/i)){ $('task').value = m[1]; $('taskForm').requestSubmit(); reply('Notiert, Sir.'); }
 
+
