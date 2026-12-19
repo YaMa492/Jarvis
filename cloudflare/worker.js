@@ -15,7 +15,7 @@
  */
 
 const VISION_MODEL = 'llama-3.2-11b-vision-preview';
-const TEXT_MODEL = 'llama-3.3-70b-versatile';
+const TEXT_MODEL = 'openai/gpt-oss-120b';
 const MAX_MESSAGES = 30;
 
 function cors(env) {
