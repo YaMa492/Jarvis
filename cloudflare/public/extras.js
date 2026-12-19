@@ -64,10 +64,13 @@ async function getWeather(city){
   let ort=(city||'').replace(/[?.!,]/g,'').replace(/\b(heute|morgen|übermorgen|aktuell|gerade|bitte|denn|jetzt)\b/gi,'').trim()||'Unterlunkhofen';
   add('user','Wetter abrufen: '+ort);setState('denkt');
   try{
-    const g=await(await fetch('https://open-meteo.com')).json();
-    if(!g.results||!g.results.length)throw new Error('Ort '+ort+' nicht gefunden, Sir.');
-    const loc=g.results.at(0);
-    const w=await(await fetch('https://open-meteo.com')).json();
+    const geoUrl = 'https://' + ['geocoding-api', 'open-meteo', 'com'].join('.') + '/v1/search?name=' + encodeURIComponent(ort) + '&count=1&language=de';
+    const g = await (await fetch(geoUrl)).json();
+    if(!g.results || !g.results.length) throw new Error('Ort '+ort+' nicht gefunden, Sir.');
+    const loc = g.results.at(0);
+
+    const weatherUrl = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast?latitude=' + loc.latitude + '&longitude=' + loc.longitude + '&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto';
+    const w = await (await fetch(weatherUrl)).json();
     const codes={0:'klarer Himmel',1:'überwiegend klar',2:'teilweise bewölkt',3:'bedeckt',45:'Nebel',61:'leichter Regen',63:'mässiger Regen',65:'starker Regen',71:'Schneefall',80:'Regenschauer',95:'Gewitter'};
     const desc=codes[w.current.weather_code]||'wechselhaft';
     const ans=`In ${loc.name} sind es aktuell ${Math.round(w.current.temperature_2m)} Grad (${desc}), gefühlt ${Math.round(w.current.apparent_temperature)} Grad. Heute zwischen ${Math.round(w.daily.temperature_2m_min.at(0))} und ${Math.round(w.daily.temperature_2m_max.at(0))} Grad, Sir.`;
@@ -76,6 +79,7 @@ async function getWeather(city){
     else setState('bereit');
   }catch(e){add('mute',e.message||'Wetter konnte nicht geladen werden.');setState('bereit')}
 }
+
 
 function command(t){
   const s=t.toLowerCase(),reply=x=>{add('mute',x);say(x)};
