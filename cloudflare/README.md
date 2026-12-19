@@ -5,7 +5,7 @@ Die Schlüssel liegen nur hier als Secrets, nie im Browser.
 
 ## Einrichten
 1. Kostenlosen Account auf groq.com (API-Schlüssel unter console.groq.com) und auf elevenlabs.io anlegen.
-2. Node.js installieren, dann im Projektverzeichnis (dort liegen `wrangler.toml` und `worker.js`):
+2. Node.js installieren, dann im Projektverzeichnis (oder im Ordner `cloudflare/`, falls dieser als Build-Verzeichnis eingestellt ist):
 
        npm install -g wrangler
        wrangler login
