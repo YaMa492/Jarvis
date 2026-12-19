@@ -70,8 +70,7 @@ footer{justify-content:center;flex-wrap:wrap;gap:28px}footer button{border-botto
 <footer><button data-v="Home" aria-pressed="true">Home</button><button data-v="Workspace">Workspace</button><button data-v="Projects">Projects</button><button data-v="Plugins">Plugins</button><button data-v="System">System</button></footer>
 </div>
 <script>
-/* ===== Cloudflare-Worker eintragen. Schlüssel gehören in den Worker, nie hierhin. ===== */
-const CONFIG={
+ const CONFIG={
   CHAT_URL:'/chat',   // Falls du eine eigene workers.dev-Adresse hast, hier eintragen (z. B. 'https://workers.dev')
   VOICE_URL:''        // Leer lassen = kostenlose, direkte Edge-Sprachausgabe ohne Serverfehler
 };
