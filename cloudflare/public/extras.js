@@ -138,20 +138,21 @@ new MutationObserver(m => m.forEach(r => r.addedNodes.forEach(n => {
 $('stop').addEventListener('click', () => { speechSynthesis.cancel(); speaking = false; setTimeout(startRec, 300); });
 
 /* ---------- Live-Wetter über Open-Meteo ---------- */
+/* ---------- Live-Wetter über Open-Meteo ---------- */
 async function getWeather(city){
-  const ort = (city || DEFAULT_CITY).replace(/[?.!,]/g, '').trim();
+  let ort = (city || '').replace(/[?.!,]/g, '').replace(/\b(heute|morgen|übermorgen|aktuell|gerade|bitte|denn|jetzt)\b/gi, '').trim();
+  if(!ort) ort = DEFAULT_CITY;
+
   add('user', 'Wetter abrufen: ' + ort);
   setState('denkt');
   try{
-    const geoHost = 'https://open-meteo.com';
-    const geoUrl = 'https://' + geoHost + '/v1/search?name=' + encodeURIComponent(ort) + '&count=1&language=de';
+    const geoUrl = 'https://' + ['geocoding-api', 'open-meteo', 'com'].join('.') + '/v1/search?name=' + encodeURIComponent(ort) + '&count=1&language=de';
     const geoRes = await fetch(geoUrl);
     const g = await geoRes.json();
     if(!g.results?.length) throw new Error(`Ich konnte den Ort ${ort} nicht finden, Sir.`);
     const {latitude, longitude, name} = g.results[0];
 
-    const apiHost = 'https://open-meteo.com';
-    const weatherUrl = 'https://' + apiHost + '/v1/forecast?latitude=' + latitude + '&longitude=' + longitude + '&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto';
+    const weatherUrl = 'https://' + ['api', 'open-meteo', 'com'].join('.') + '/v1/forecast?latitude=' + latitude + '&longitude=' + longitude + '&current=temperature_2m,apparent_temperature,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto';
     const wRes = await fetch(weatherUrl);
     const w = await wRes.json();
     const c = w.current, d = w.daily;
@@ -175,42 +176,6 @@ async function getWeather(city){
   }
 }
 
-function command(t){
-  const s = t.toLowerCase(), reply = x => { add('mute', x); say(x); };
-  if(lastBotText && s.length > 10 && lastBotText.includes(s)){ setTimeout(startRec, 300); return; }
-
-  let m;
-  if(/^(?:danke|tschüss|fertig|schlafmodus|ruhe)\b/i.test(s)){
-    awake = 0; clearTimeout(liveTimer); voiceBtn.textContent = 'Sage «Hey Jarvis»';
-    reply('Sehr wohl, Sir.'); return;
-  }
-  keepAlive();
-  if(/stopp|stop\b/.test(s)) $('stop').click();
-  else if(m = t.match(/wetter(?:\s+(?:in|für|von))?\s*([a-zäöüß\s-]+)?/i)) getWeather(m[1]);
-  else if(/wie spät|uhrzeit/.test(s)){
-    const zeit = new Date().toLocaleTimeString('de-CH', {hour:'2-digit', minute:'2-digit'});
-    add('assistant', `Es ist ${zeit} Uhr, Sir.`);
-  }
-  else if(/welches datum|welcher tag/.test(s)){
-    const datum = new Date().toLocaleDateString('de-CH', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
-    add('assistant', `Heute ist ${datum}, Sir.`);
-  }
-  else if(/handtracking|hand tracking/.test(s)){ const off = /aus|deaktiv/.test(s); if(off === tracking) toggleHands(); reply('Handtracking ' + (off ? 'aus' : 'an') + ', Sir.'); }
-  else if(/kamera/.test(s)){ if(/aus/.test(s) === !!camStream) $('camBtn').click(); reply('Verstanden, Sir.'); }
-  else if(m = t.match(/neue aufgabe (.+)/i)){ $('task').value = m[1]; $('taskForm').requestSubmit(); reply('Notiert, Sir.'); }
-  else if(/projekte/.test(s)) $('pDlg').showModal();
-  else{ $('input').value = t; $('form').requestSubmit(); }
-}
-
-function toggleVoice(){
-  if(!SR){ add('mute', 'Spracherkennung wird nicht unterstützt.'); return; }
-  listening = !listening;
-  voiceBtn.setAttribute('aria-pressed', listening);
-  clearTimeout(liveTimer);
-  if(!listening){ awake = 0; voiceBtn.textContent = 'Sprache aus'; stopRec(); return; }
-  keepAlive();
-  startRec();
-}
 
 
 /* ---------- Gesten ---------- */
