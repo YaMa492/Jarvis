@@ -28,10 +28,24 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{add('mute','Speichern nicht möglich.')}};
 const button=(parent,text,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;parent.append(b);return b};
 
-/* ---------- Sprache (Live-Gespräch) ---------- */
+
+/* ---------- Sprache (Live-Gespräch ohne Echo + Wetter) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let listening=false,speaking=false,awake=0,rec=null,liveTimer=null;
+let listening=false,speaking=false,awake=0,rec=null,liveTimer=null,lastBotText='';
 const CONVERSATION_WINDOW = 25000; // 25 Sekunden ohne "Hey Jarvis" weiterreden
+
+function pauseRec(){
+  try{ rec?.abort(); }catch{}
+}
+function resumeRec(){
+  if(!listening || speaking) return;
+  const s = document.body.dataset.state;
+  if(s === 'denkt' || s === 'spricht') return;
+  setTimeout(() => {
+    if(!listening || speaking || document.body.dataset.state !== 'bereit') return;
+    try{ rec?.start(); }catch{}
+  }, 650); // 650ms warten, damit kein Lautsprecher-Echo aufgenommen wird
+}
 
 function keepAlive(ms = CONVERSATION_WINDOW){
   if(!listening) return;
@@ -45,31 +59,69 @@ function keepAlive(ms = CONVERSATION_WINDOW){
   }, ms + 100);
 }
 
-// Überwacht den Status (auch wenn VOICE_URL / ElevenLabs spricht)
+// Überwacht Statuswechsel (auch bei ElevenLabs / VOICE_URL)
 new MutationObserver(() => {
   const s = document.body.dataset.state;
-  if(s === 'spricht'){
-    speaking = true;
-  } else if(speaking && s === 'bereit'){
+  if(s === 'denkt' || s === 'spricht'){
+    speaking = (s === 'spricht');
+    pauseRec();
+  } else if(s === 'bereit'){
     speaking = false;
-    if(listening) keepAlive(); // Nach der Antwort 25 Sek. offen bleiben
+    if(listening){ keepAlive(); resumeRec(); }
   }
 }).observe(document.body, {attributes: true, attributeFilter: ['data-state']});
 
 function say(text){
+  lastBotText = text.toLowerCase();
+  pauseRec();
   const u=new SpeechSynthesisUtterance(text);u.lang='de-DE';u.rate=+$('vRate').value;
   const v=speechSynthesis.getVoices().find(v=>v.name===$('vSel').value);if(v)u.voice=v;
-  u.onstart=()=>{speaking=true;setState('spricht')};
-  u.onend=u.onerror=()=>{speaking=false;setState('bereit');if(listening)keepAlive()};
+  u.onstart=()=>{speaking=true;setState('spricht');pauseRec()};
+  u.onend=u.onerror=()=>{speaking=false;setState('bereit');if(listening){keepAlive();resumeRec()}};
   speechSynthesis.speak(u);
 }
 const voices=()=>$('vSel').replaceChildren(...speechSynthesis.getVoices().filter(v=>v.lang.startsWith('de')).map(v=>new Option(v.name,v.name)));
 voices();speechSynthesis.onvoiceschanged=voices;
-new MutationObserver(m=>m.forEach(r=>r.addedNodes.forEach(n=>{if(n.className==='assistant'&&!CONFIG.VOICE_URL)say(n.textContent)}))).observe($('log'),{childList:true});
-$('stop').addEventListener('click',()=>{speechSynthesis.cancel();speaking=false});
+new MutationObserver(m=>m.forEach(r=>r.addedNodes.forEach(n=>{
+  if(n.className==='assistant'){
+    lastBotText = n.textContent.toLowerCase();
+    if(!CONFIG.VOICE_URL) say(n.textContent);
+  }
+}))).observe($('log'),{childList:true});
+$('stop').addEventListener('click',()=>{speechSynthesis.cancel();speaking=false;resumeRec()});
+
+/* ---------- Live-Wetter über Open-Meteo (kostenlos, ohne Key) ---------- */
+async function getWeather(city){
+  const ort = (city || 'Zürich').replace(/[?.!]/g,'').trim();
+  add('user', 'Wetter abrufen: ' + ort);
+  setState('denkt');
+  try{
+    const g = await (await fetch(`https://open-meteo.com{encodeURIComponent(ort)}&count=1&language=de`)).json();
+    if(!g.results?.length) throw new Error(`Ich konnte den Ort ${ort} nicht finden, Sir.`);
+    const {latitude, longitude, name} = g.results[0];
+    const w = await (await fetch(`https://open-meteo.com{latitude}&longitude=${longitude}&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto`)).json();
+    const c = w.current, d = w.daily;
+    const codes = {0:'klarer Himmel',1:'überwiegend klar',2:'teilweise bewölkt',3:'bedeckt',45:'Nebel',48:'Reifnebel',51:'leichter Nieselregen',61:'leichter Regen',63:'mässiger Regen',65:'starker Regen',71:'leichter Schneefall',73:'Schneefall',80:'Regenschauer',95:'Gewitter'};
+    const desc = codes[c.weather_code] || 'wechselhaft';
+    const answer = `In ${name} sind es aktuell ${Math.round(c.temperature_2m)} Grad (${desc}), gefühlt ${Math.round(c.apparent_temperature)} Grad. Heute liegen die Werte zwischen ${Math.round(d.temperature_2m_min[0])} und ${Math.round(d.temperature_2m_max[0])} Grad, Sir.`;
+    add('assistant', answer);
+    if(CONFIG.VOICE_URL){
+      const blob=await(await post(CONFIG.VOICE_URL,{text:answer})).blob();
+      audio=new Audio(URL.createObjectURL(blob));audio.onended=()=>setState('bereit');setState('spricht');await audio.play();
+    } else {
+      setState('bereit');
+    }
+  }catch(err){
+    add('mute', err.message || 'Wetterdaten konnten nicht geladen werden.');
+    setState('bereit');
+  }
+}
 
 function command(t){
   const s=t.toLowerCase(),reply=x=>{add('mute',x);say(x)};
+  // Zusätzlicher Echo-Schutz: Falls der Text exakt aus JARVIS letzter Antwort stammt, ignorieren
+  if(lastBotText && s.length > 10 && lastBotText.includes(s)){ resumeRec(); return; }
+
   let m;
   if(/^(?:danke|tschüss|fertig|schlafmodus|ruhe)\b/i.test(s)){
     awake=0;clearTimeout(liveTimer);voiceBtn.textContent='Sage «Hey Jarvis»';
@@ -77,6 +129,7 @@ function command(t){
   }
   keepAlive();
   if(/stopp|stop\b/.test(s))$('stop').click();
+  else if(m=t.match(/wetter(?:\s+in|\s+für)?\s*([a-zäöüß\s-]+)?/i)){getWeather(m[1])}
   else if(/handtracking|hand tracking/.test(s)){const off=/aus|deaktiv/.test(s);if(off===tracking)toggleHands();reply('Handtracking '+(off?'aus':'an')+', Sir.')}
   else if(/kamera/.test(s)){if(/aus/.test(s)===!!camStream)$('camBtn').click();reply('Verstanden, Sir.')}
   else if(m=t.match(/neue aufgabe (.+)/i)){$('task').value=m[1];$('taskForm').requestSubmit();reply('Notiert, Sir.')}
@@ -88,27 +141,32 @@ function toggleVoice(){
   if(!SR){add('mute','Spracherkennung gibt es in diesem Browser nicht. Nimm Chrome oder Edge.');return}
   listening=!listening;voiceBtn.setAttribute('aria-pressed',listening);
   clearTimeout(liveTimer);
-  if(!listening){awake=0;voiceBtn.textContent='Sprache aus';rec?.abort();return}
+  if(!listening){awake=0;voiceBtn.textContent='Sprache aus';pauseRec();return}
   
-  keepAlive(); // Direkt beim Einschalten im Live-Modus starten!
+  keepAlive();
   rec=new SR();rec.lang='de-CH';rec.continuous=true;rec.interimResults=false;
   rec.onresult=e=>{
     if(speaking || document.body.dataset.state==='denkt' || document.body.dataset.state==='spricht') return;
     let t=e.results[e.results.length-1][0].transcript.trim();
     if(!t) return;
-    const w=t.match(/(?:hey\s+|hi\s+|hallo\s+)?(jarvis|javis|jarwis|dscharwis)[,.!]?\s*/i);
+    const w=t.match(/(?:hey\s+|hi\s+|hallo\s+)?(jarvis|javis|jarwis|dscharwis|charis|travis)[,.!]?\s*/i);
     if(w){
       t=t.slice(w.index+w[0].length).trim();
       if(!t){keepAlive();say('Ja, Sir?');return}
     } else if(Date.now()>awake){
-      return; // Ignorieren, wenn das 25-Sekunden-Fenster abgelaufen ist
+      return;
     }
     command(t);
   };
   rec.onerror=e=>{
     if(e.error==='not-allowed'){listening=true;toggleVoice();add('mute','Mikrofon nicht erlaubt.')}
   };
-  rec.onend=()=>{if(listening)setTimeout(()=>{try{rec.start()}catch{}},250)};
+  rec.onend=()=>{
+    // Nur neu starten, wenn JARVIS gerade NICHT spricht oder denkt
+    if(listening && !speaking && document.body.dataset.state==='bereit'){
+      resumeRec();
+    }
+  };
   rec.start();
 }
 
