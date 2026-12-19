@@ -28,24 +28,54 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{add('mute','Speichern nicht möglich.')}};
 const button=(parent,text,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=fn;parent.append(b);return b};
 
-/* ---------- Sprache ---------- */
+/* ---------- Sprache (Live-Gespräch) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let listening=false,speaking=false,awake=0,rec=null;
+let listening=false,speaking=false,awake=0,rec=null,liveTimer=null;
+const CONVERSATION_WINDOW = 25000; // 25 Sekunden ohne "Hey Jarvis" weiterreden
+
+function keepAlive(ms = CONVERSATION_WINDOW){
+  if(!listening) return;
+  awake = Date.now() + ms;
+  voiceBtn.textContent = 'Live-Gespräch aktiv';
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => {
+    if(listening && Date.now() >= awake){
+      voiceBtn.textContent = 'Sage «Hey Jarvis»';
+    }
+  }, ms + 100);
+}
+
+// Überwacht den Status (auch wenn VOICE_URL / ElevenLabs spricht)
+new MutationObserver(() => {
+  const s = document.body.dataset.state;
+  if(s === 'spricht'){
+    speaking = true;
+  } else if(speaking && s === 'bereit'){
+    speaking = false;
+    if(listening) keepAlive(); // Nach der Antwort 25 Sek. offen bleiben
+  }
+}).observe(document.body, {attributes: true, attributeFilter: ['data-state']});
+
 function say(text){
   const u=new SpeechSynthesisUtterance(text);u.lang='de-DE';u.rate=+$('vRate').value;
   const v=speechSynthesis.getVoices().find(v=>v.name===$('vSel').value);if(v)u.voice=v;
   u.onstart=()=>{speaking=true;setState('spricht')};
-  u.onend=u.onerror=()=>{speaking=false;setState('bereit')};
+  u.onend=u.onerror=()=>{speaking=false;setState('bereit');if(listening)keepAlive()};
   speechSynthesis.speak(u);
 }
 const voices=()=>$('vSel').replaceChildren(...speechSynthesis.getVoices().filter(v=>v.lang.startsWith('de')).map(v=>new Option(v.name,v.name)));
 voices();speechSynthesis.onvoiceschanged=voices;
 new MutationObserver(m=>m.forEach(r=>r.addedNodes.forEach(n=>{if(n.className==='assistant'&&!CONFIG.VOICE_URL)say(n.textContent)}))).observe($('log'),{childList:true});
-$('stop').addEventListener('click',()=>speechSynthesis.cancel());
+$('stop').addEventListener('click',()=>{speechSynthesis.cancel();speaking=false});
 
 function command(t){
   const s=t.toLowerCase(),reply=x=>{add('mute',x);say(x)};
   let m;
+  if(/^(?:danke|tschüss|fertig|schlafmodus|ruhe)\b/i.test(s)){
+    awake=0;clearTimeout(liveTimer);voiceBtn.textContent='Sage «Hey Jarvis»';
+    reply('Sehr wohl, Sir.');return;
+  }
+  keepAlive();
   if(/stopp|stop\b/.test(s))$('stop').click();
   else if(/handtracking|hand tracking/.test(s)){const off=/aus|deaktiv/.test(s);if(off===tracking)toggleHands();reply('Handtracking '+(off?'aus':'an')+', Sir.')}
   else if(/kamera/.test(s)){if(/aus/.test(s)===!!camStream)$('camBtn').click();reply('Verstanden, Sir.')}
@@ -53,24 +83,35 @@ function command(t){
   else if(/projekte/.test(s))$('pDlg').showModal();
   else{$('input').value=t;$('form').requestSubmit()}
 }
+
 function toggleVoice(){
   if(!SR){add('mute','Spracherkennung gibt es in diesem Browser nicht. Nimm Chrome oder Edge.');return}
   listening=!listening;voiceBtn.setAttribute('aria-pressed',listening);
-  voiceBtn.textContent=listening?'Sage «Hey Jarvis»':'Sprache aus';
-  if(!listening){rec?.abort();return}
-  rec=new SR();rec.lang='de-CH';rec.continuous=true;
+  clearTimeout(liveTimer);
+  if(!listening){awake=0;voiceBtn.textContent='Sprache aus';rec?.abort();return}
+  
+  keepAlive(); // Direkt beim Einschalten im Live-Modus starten!
+  rec=new SR();rec.lang='de-CH';rec.continuous=true;rec.interimResults=false;
   rec.onresult=e=>{
-    if(speaking)return;
+    if(speaking || document.body.dataset.state==='denkt' || document.body.dataset.state==='spricht') return;
     let t=e.results[e.results.length-1][0].transcript.trim();
-    const w=t.match(/(jarvis|javis|jarwis|dscharwis)[,.!]?\s*/i);
-    if(w){t=t.slice(w.index+w[0].length);if(!t){awake=Date.now()+8000;say('Ja, Sir?');return}}
-    else if(Date.now()>awake)return;
-    awake=0;command(t);
+    if(!t) return;
+    const w=t.match(/(?:hey\s+|hi\s+|hallo\s+)?(jarvis|javis|jarwis|dscharwis)[,.!]?\s*/i);
+    if(w){
+      t=t.slice(w.index+w[0].length).trim();
+      if(!t){keepAlive();say('Ja, Sir?');return}
+    } else if(Date.now()>awake){
+      return; // Ignorieren, wenn das 25-Sekunden-Fenster abgelaufen ist
+    }
+    command(t);
   };
-  rec.onerror=e=>{if(e.error==='not-allowed'){listening=true;toggleVoice();add('mute','Mikrofon nicht erlaubt.')}};
-  rec.onend=()=>{if(listening)setTimeout(()=>{try{rec.start()}catch{}},300)};
+  rec.onerror=e=>{
+    if(e.error==='not-allowed'){listening=true;toggleVoice();add('mute','Mikrofon nicht erlaubt.')}
+  };
+  rec.onend=()=>{if(listening)setTimeout(()=>{try{rec.start()}catch{}},250)};
   rec.start();
 }
+
 
 /* ---------- Gesten ---------- */
 const ACTIONS={stop:['STOPP',()=>$('stop').click()],voice:['Sprache an/aus',()=>toggleVoice()],camera:['Kamera an/aus',()=>$('camBtn').click()],
