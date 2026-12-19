@@ -4,7 +4,7 @@
  *
  * Einrichtung:
  *   npm create cloudflare@latest jarvis-worker -- --type=javascript
- *   (diesen Inhalt in src/index.js einfügen, wrangler.toml daneben kopieren)
+ *   (diesen Inhalt nach cloudflare/worker.js kopieren, wrangler.toml ins Projektverzeichnis)
  *   wrangler secret put GROQ_API_KEY
  *   wrangler secret put ELEVENLABS_API_KEY
  *   wrangler deploy

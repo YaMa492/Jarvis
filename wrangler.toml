@@ -1,5 +1,5 @@
 name = "jarvis-worker"
-main = "worker.js"
+main = "cloudflare/worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
